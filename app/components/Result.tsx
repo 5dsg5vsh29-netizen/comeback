@@ -36,6 +36,12 @@ function Plan({ rows, unit }: { rows: PlanRow[]; unit: Unit }) {
   );
 }
 
+function recoveryText(p: Prediction) {
+  const lo = Math.min(p.recoveryLow, p.recoveryDays);
+  const hi = Math.max(p.recoveryHigh, p.recoveryDays);
+  return lo === hi ? `~${p.recoveryDays} days` : `~${p.recoveryDays} days (range ${lo}–${hi})`;
+}
+
 function Confidence({ a, p }: { a: Analysis; p: Prediction }) {
   const m = a.model;
   if (p.source === "generic" || a.dataQuality === "generic") {
@@ -131,7 +137,7 @@ export function Result({ a, unit }: { a: Analysis; unit: Unit }) {
           <p className="return">
             {p.recoveryDays === 0
               ? "You should be back to your level right away."
-              : `Back to your level: ~${p.recoveryDays} days (around ${fmtDate(Date.now() + p.recoveryDays * DAY)}), range ${p.recoveryLow}–${p.recoveryHigh} days.`}
+              : `Back to your level: ${recoveryText(p)}, around ${fmtDate(Date.now() + p.recoveryDays * DAY)}.`}
           </p>
           {a.notEstimated.length > 0 && <p className="muted small">Not estimated: {a.notEstimated.join(", ")}.</p>}
         </section>
@@ -157,7 +163,7 @@ export function Result({ a, unit }: { a: Analysis; unit: Unit }) {
         <h2>You'd restart with</h2>
         <Plan rows={sim.plan} unit={unit} />
         <p className="return">
-          {sim.p.recoveryDays === 0 ? "You'd be back to your level right away." : `Back to your level in ~${sim.p.recoveryDays} days (range ${sim.p.recoveryLow}–${sim.p.recoveryHigh}).`}
+          {sim.p.recoveryDays === 0 ? "You'd be back to your level right away." : `Back to your level in ${recoveryText(sim.p)}.`}
         </p>
       </section>
       <Evidence a={a} highlight={simDays} />

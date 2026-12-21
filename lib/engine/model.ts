@@ -117,8 +117,11 @@ export function predict(model: LossModel, days: number): Prediction {
   if (model.recoveryRatios.length && !extrapolated) {
     const r = median(model.recoveryRatios);
     recoveryDays = Math.round(r * days);
+    // La médiane peut coïncider avec un bord : on élargit d'au moins 30 % de chaque côté.
     recoveryLow = Math.round(Math.min(...model.recoveryRatios) * days);
     recoveryHigh = Math.round(Math.max(...model.recoveryRatios) * days);
+    recoveryLow = Math.min(recoveryLow, Math.floor(recoveryDays * 0.7));
+    recoveryHigh = Math.max(recoveryHigh, Math.ceil(recoveryDays * 1.3));
   } else {
     const g = genericPrediction(days);
     ({ recoveryDays, recoveryLow, recoveryHigh } = g);

@@ -183,3 +183,14 @@ describe("demo dataset", () => {
     expect(a.notEstimated).toEqual(expect.arrayContaining(["Pull Up", "Plank"]));
   });
 });
+
+describe("equipment fallback", () => {
+  it("reads equipment from the Hevy title when templates are missing", async () => {
+    const { equipmentFromTitle } = await import("@/lib/engine/plan");
+    expect(equipmentFromTitle("Incline Bench Press (Dumbbell)")).toBe("dumbbell");
+    expect(equipmentFromTitle("Squat (Barbell)")).toBe("barbell");
+    expect(equipmentFromTitle("Triceps Rope Pushdown")).toBeUndefined();
+    const a = analyze([workout(1, [{ id: "x", title: "Incline Bench Press (Dumbbell)", sets: sets(30, 8) }])], [], NOW);
+    expect(a.planInputs[0].equipment).toBe("dumbbell");
+  });
+});

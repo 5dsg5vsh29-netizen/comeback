@@ -1,6 +1,18 @@
 import { DAY, type Session } from "./sessions";
 import type { Prediction } from "./model";
 
+/** Équipement déduit du titre Hevy (« Bench Press (Dumbbell) ») si le template manque. */
+export function equipmentFromTitle(title: string): string | undefined {
+  const m = /\(([^)]+)\)\s*$/.exec(title);
+  const tag = m?.[1].toLowerCase();
+  if (!tag) return undefined;
+  if (tag.includes("dumbbell")) return "dumbbell";
+  if (tag.includes("barbell") || tag.includes("smith")) return "barbell";
+  if (tag.includes("kettlebell")) return "kettlebell";
+  if (tag.includes("machine") || tag.includes("cable")) return "machine";
+  return undefined;
+}
+
 export type PlanInput = {
   templateId: string;
   title: string;
@@ -41,7 +53,7 @@ export function planInputs(
       freq.set(id, {
         templateId: id,
         title: ex.title,
-        equipment: tpl?.equipment,
+        equipment: tpl?.equipment ?? equipmentFromTitle(ex.title),
         isCustom: tpl?.is_custom ?? false,
         lastWeightKg: heavy.weightKg,
         lastReps: heavy.reps,
