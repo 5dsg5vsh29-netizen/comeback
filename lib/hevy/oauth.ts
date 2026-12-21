@@ -45,10 +45,12 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
   });
   if (!res.ok) {
     // On ne journalise jamais le corps : il pourrait contenir un token.
+    console.error(`token endpoint (${params.grant_type}) → ${res.status}`);
     throw new OAuthError(`Token endpoint a répondu ${res.status}`, res.status);
   }
   const data = (await res.json()) as TokenResponse;
-  if (!data.access_token || !data.refresh_token) {
+  // Un refresh peut ne pas renvoyer de nouveau refresh_token : l'appelant garde alors l'ancien.
+  if (!data.access_token || (!data.refresh_token && params.grant_type !== "refresh_token")) {
     throw new OAuthError("Réponse token incomplète", 502);
   }
   return data;

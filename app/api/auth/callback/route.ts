@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
     const session = await getSession();
     session.accessToken = t.access_token;
     session.refreshToken = t.refresh_token;
-    session.expiresAt = Date.now() + (t.expires_in ?? 3600) * 1000;
+    session.expiresAt = Date.now() + (Number(t.expires_in) > 0 ? Number(t.expires_in) : 3600) * 1000;
     session.userId = t.user_id != null ? String(t.user_id) : undefined;
     session.username = t.username;
     session.profilePic = t.profile_pic ?? null;

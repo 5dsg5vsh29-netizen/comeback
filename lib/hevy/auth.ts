@@ -13,14 +13,14 @@ export async function getValidAccessToken(): Promise<string> {
   if (!session.accessToken || !session.refreshToken) throw new ReconnectRequired();
 
   const margin = 60_000;
-  if (session.expiresAt && Date.now() < session.expiresAt - margin) {
+  if (Number.isFinite(session.expiresAt) && Date.now() < session.expiresAt! - margin) {
     return session.accessToken;
   }
   try {
     const t = await refreshTokens(session.refreshToken);
     session.accessToken = t.access_token;
-    session.refreshToken = t.refresh_token;
-    session.expiresAt = Date.now() + (t.expires_in ?? 3600) * 1000;
+    session.refreshToken = t.refresh_token || session.refreshToken;
+    session.expiresAt = Date.now() + (Number(t.expires_in) > 0 ? Number(t.expires_in) : 3600) * 1000;
     await session.save();
     return t.access_token;
   } catch (e) {
