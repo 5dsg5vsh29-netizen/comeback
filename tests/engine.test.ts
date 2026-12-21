@@ -194,3 +194,16 @@ describe("equipment fallback", () => {
     expect(a.planInputs[0].equipment).toBe("dumbbell");
   });
 });
+
+describe("main lifts ranking", () => {
+  it("ranks a heavy regular lift above a more frequent light isolation move", () => {
+    const w = [];
+    for (let d = 40; d >= 1; d -= 3) {
+      const ex = [{ id: "raise", title: "Lateral Raise (Cable)", sets: sets(10, 12) }];
+      if (d % 6 === 1) ex.push({ id: "squat", title: "Squat (Barbell)", sets: sets(120, 5) });
+      w.push(workout(d, ex));
+    }
+    const a = analyze(w, [], NOW);
+    expect(a.planInputs[0].templateId).toBe("squat");
+  });
+});

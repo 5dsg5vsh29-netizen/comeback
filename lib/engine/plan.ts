@@ -30,7 +30,12 @@ export type PlanRow = PlanInput & {
   restartHighKg: number;
 };
 
-/** Les 5 exercices les plus fréquents des 8 semaines avant `refDay`. */
+/**
+ * Les 5 exercices principaux des 8 semaines avant `refDay`.
+ * Score = nombre de séances × e1RM de la série lourde : fait remonter les gros
+ * mouvements réguliers (squat, développé…) plutôt que l'isolation légère.
+ * Un exercice fait une seule fois passe après ceux faits au moins deux fois.
+ */
 export function planInputs(
   sessions: Session[],
   refDay: number,
@@ -66,8 +71,12 @@ export function planInputs(
       unest.set(id, { title, count: (unest.get(id)?.count ?? 0) + 1 });
     }
   }
+  const score = (i: PlanInput) => i.sessions8w * i.lastWeightKg * (1 + i.lastReps / 30);
   const inputs = [...freq.values()]
-    .sort((a, b) => b.sessions8w - a.sessions8w || b.lastDay - a.lastDay)
+    .sort((a, b) =>
+      Number(b.sessions8w >= 2) - Number(a.sessions8w >= 2) ||
+      score(b) - score(a) ||
+      b.lastDay - a.lastDay)
     .slice(0, limit);
   const notEstimated = [...unest.entries()]
     .filter(([id]) => !freq.has(id))
