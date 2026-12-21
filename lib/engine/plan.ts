@@ -1,0 +1,75 @@
+import { DAY, type Session } from "./sessions";
+import type { Prediction } from "./model";
+
+export type PlanInput = {
+  templateId: string;
+  title: string;
+  equipment: string | undefined;
+  isCustom: boolean;
+  lastWeightKg: number;
+  lastReps: number;
+  lastDay: number;
+  sessions8w: number;
+};
+
+export type PlanRow = PlanInput & {
+  restartKg: number;
+  restartLowKg: number; // perte haute → charge basse
+  restartHighKg: number;
+};
+
+/** Les 5 exercices les plus fréquents des 8 semaines avant `refDay`. */
+export function planInputs(
+  sessions: Session[],
+  refDay: number,
+  templates: Map<string, { equipment?: string; is_custom?: boolean }>,
+  limit = 5,
+): { inputs: PlanInput[]; notEstimated: string[] } {
+  const window = sessions.filter((s) => s.day <= refDay && s.day > refDay - 56 * DAY);
+  const freq = new Map<string, PlanInput>();
+  const recentTops = new Map<string, { weightKg: number; reps: number; e1rm: number }[]>();
+  const unest = new Map<string, { title: string; count: number }>();
+  for (const s of window) {
+    for (const [id, ex] of s.exercises) {
+      const tpl = templates.get(id);
+      const cur = freq.get(id);
+      // Série lourde de référence : meilleur e1RM parmi les 3 dernières séances de l'exercice
+      // (évite de partir d'une séance légère).
+      const tops = [...(recentTops.get(id) ?? []), ex.top].slice(-3);
+      recentTops.set(id, tops);
+      const heavy = tops.reduce((a, b) => (b.e1rm >= a.e1rm ? b : a));
+      freq.set(id, {
+        templateId: id,
+        title: ex.title,
+        equipment: tpl?.equipment,
+        isCustom: tpl?.is_custom ?? false,
+        lastWeightKg: heavy.weightKg,
+        lastReps: heavy.reps,
+        lastDay: s.day,
+        sessions8w: (cur?.sessions8w ?? 0) + 1,
+      });
+    }
+    for (const [id, title] of s.unestimated) {
+      if (s.exercises.has(id)) continue;
+      unest.set(id, { title, count: (unest.get(id)?.count ?? 0) + 1 });
+    }
+  }
+  const inputs = [...freq.values()]
+    .sort((a, b) => b.sessions8w - a.sessions8w || b.lastDay - a.lastDay)
+    .slice(0, limit);
+  const notEstimated = [...unest.entries()]
+    .filter(([id]) => !freq.has(id))
+    .sort((a, b) => b[1].count - a[1].count)
+    .slice(0, 3)
+    .map(([, v]) => v.title);
+  return { inputs, notEstimated };
+}
+
+export function buildPlan(inputs: PlanInput[], p: Prediction): PlanRow[] {
+  return inputs.map((i) => ({
+    ...i,
+    restartKg: i.lastWeightKg * (1 - p.loss),
+    restartLowKg: i.lastWeightKg * (1 - p.high),
+    restartHighKg: i.lastWeightKg * (1 - p.low),
+  }));
+}
