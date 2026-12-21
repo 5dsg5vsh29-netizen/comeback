@@ -82,3 +82,6 @@ button.btn { font-family: inherit; }
 .tabs { display: flex; gap: 6px; margin-top: 10px; }
 .tabs button { flex: 1; background: transparent; border: 1px solid #1f3d5e; color: #cfe3ff; border-radius: 8px; padding: 8px; font: inherit; font-size: .85rem; cursor: pointer; }
 .tabs button[aria-pressed="true"] { background: #1f3d5e; color: #fff; font-weight: 600; }
+
+.nowrap { white-space: nowrap; }
+.plan th:first-child { width: 42%; }

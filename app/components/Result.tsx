@@ -11,7 +11,11 @@ import { Scatter } from "./Scatter";
 
 const DAY = 86_400_000;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
-const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const fmtDate = (ms: number) => {
+  const d = new Date(ms);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+};
 
 function Plan({ rows, unit }: { rows: PlanRow[]; unit: Unit }) {
   if (rows.length === 0) {
@@ -20,7 +24,7 @@ function Plan({ rows, unit }: { rows: PlanRow[]; unit: Unit }) {
   return (
     <table className="plan">
       <thead>
-        <tr><th scope="col">Exercise</th><th scope="col">Last heavy set</th><th scope="col">Restart with</th></tr>
+        <tr><th scope="col">Exercise</th><th scope="col">Last set</th><th scope="col">Restart with</th></tr>
       </thead>
       <tbody>
         {rows.map((r) => {
@@ -28,7 +32,7 @@ function Plan({ rows, unit }: { rows: PlanRow[]; unit: Unit }) {
           return (
             <tr key={r.templateId}>
               <th scope="row">{r.title}{r.isCustom && <span className="tag">custom</span>}</th>
-              <td>{formatLoad(r.lastWeightKg, unit)} {unit} × {r.lastReps}</td>
+              <td className="nowrap">{formatLoad(r.lastWeightKg, unit)} {unit} × {r.lastReps}</td>
               <td className="restart">{restart} {unit} × {r.lastReps}</td>
             </tr>
           );
@@ -102,7 +106,7 @@ function Evidence({ a, highlight }: { a: Analysis; highlight?: number }) {
               <li key={b.startDay}>
                 <strong>{fmtDate(b.startDay + DAY)} → {fmtDate(b.endDay)}</strong>, {b.days} days off:
                 {" "}first session back −{pct(Math.max(0, b.loss!))}
-                {b.recoveryDays !== null ? `, back to 97% in ${b.recoveryDays} days` : ", not back to 97% within 8 weeks"}
+                {b.recoveryDays === null ? ", not back to 97% within 8 weeks" : b.recoveryDays < 1 ? ", back to 97% right away" : `, back to 97% in ${Math.round(b.recoveryDays)} days`}
                 {" "}({b.points.length} lifts)
               </li>
             ))}
@@ -215,12 +219,12 @@ export function Result({ a, unit }: { a: Analysis; unit: Unit }) {
         <section className="card">
           <h2>Lift by lift</h2>
           <table className="plan">
-            <thead><tr><th scope="col">Exercise</th><th scope="col">Before break (e1RM)</th><th scope="col">Best since</th></tr></thead>
+            <thead><tr><th scope="col">Exercise</th><th scope="col">Before (e1RM)</th><th scope="col">Best since</th></tr></thead>
             <tbody>
               {c.lifts.map((l) => (
                 <tr key={l.templateId}>
                   <th scope="row">{l.title}</th>
-                  <td>{formatLoad(l.referenceE1rm, unit)} {unit}</td>
+                  <td className="nowrap">{formatLoad(l.referenceE1rm, unit)} {unit}</td>
                   <td className="restart-none">
                     {Math.round(l.bestSincePct * 100)}% {l.back ? <span className="ok">✓ {l.backDays ? `back in ${l.backDays} d` : "back right away"}</span> : <span className="pending">in progress</span>}
                   </td>
