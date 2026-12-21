@@ -2,7 +2,7 @@
 
 How much strength did your break cost you, and what weights should you restart with?
 
-Built for Hevy Labs. Read-only OAuth (`read-workout`, `read-exercise`).
+Built for Hevy Labs. Live: https://comeback-delta-pearl.vercel.app Read-only OAuth (`read-workout`, `read-exercise`).
 
 ## Run locally
 
