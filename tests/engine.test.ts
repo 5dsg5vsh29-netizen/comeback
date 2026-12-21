@@ -207,3 +207,40 @@ describe("main lifts ranking", () => {
     expect(a.planInputs[0].templateId).toBe("squat");
   });
 });
+
+describe("comeback and backtest", () => {
+  it("demo 'comeback' scenario → comeback state with progress and expectation", () => {
+    const a = analyze(makeDemoWorkouts(NOW, "comeback"), DEMO_TEMPLATES, NOW);
+    expect(a.status).toBe("comeback");
+    expect(a.comeback!.breakDays).toBe(14);
+    expect(a.comeback!.daysSinceReturn).toBe(6);
+    expect(a.comeback!.progress).toBeGreaterThan(0.9);
+    expect(a.comeback!.lifts.length).toBeGreaterThan(0);
+  });
+
+  it("backtest needs 3 usable breaks, and the demo model beats the generic rule", () => {
+    const a = analyze(makeDemoWorkouts(NOW), DEMO_TEMPLATES, NOW);
+    expect(a.backtest!.n).toBe(3);
+    expect(a.backtest!.mae).toBeLessThan(a.backtest!.genericMae);
+    expect(analyze(regular(119, 14, () => 100), SQUAT_TPL, NOW).backtest).toBeNull();
+  });
+
+  it("explains why a break was skipped", () => {
+    const before = regular(150, 60, () => 100);
+    const after = regular(40, 1, () => 60, "bench");
+    const a = analyze([...before, ...after], [...SQUAT_TPL, { id: "bench", title: "Bench", type: "weight_reps" }], NOW);
+    expect(a.breaks[0].excluded).toBe("lifts_not_resumed");
+  });
+
+  it("an old comeback (> 28 days) is just 'active'", () => {
+    const before = regular(150, 70, () => 100);
+    const after = regular(50, 1, () => 100);
+    expect(analyze([...before, ...after], SQUAT_TPL, NOW).status).toBe("active");
+  });
+
+  it("shrinks a single-break model toward the generic rule", () => {
+    const m = { kind: "median" as const, breaksUsed: 1, minDays: 20, maxDays: 20, losses: [0.2], recoveryRatios: [] };
+    // 1/3 × 20 % + 2/3 × 5 % = 10 %
+    expect(predict(m, 20).loss).toBeCloseTo(0.1, 5);
+  });
+});

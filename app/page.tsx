@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { analyze, type Analysis, type Unit } from "@/lib/engine";
-import { makeDemoWorkouts, DEMO_TEMPLATES } from "@/lib/demo/dataset";
+import { makeDemoWorkouts, DEMO_TEMPLATES, type DemoScenario } from "@/lib/demo/dataset";
 import { FEEDBACK_URL } from "@/lib/config";
 import { Result } from "./components/Result";
 
@@ -10,7 +10,7 @@ type View =
   | { kind: "boot" }
   | { kind: "landing" }
   | { kind: "loading"; loaded: number; total: number | null }
-  | { kind: "result"; analysis: Analysis; demo: boolean; username?: string | null }
+  | { kind: "result"; analysis: Analysis; demo: DemoScenario | null; username?: string | null }
   | { kind: "reconnect" }
   | { kind: "network" };
 
@@ -35,10 +35,11 @@ export default function Home() {
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [unit, setUnit] = useUnit();
 
-  const runDemo = useCallback(() => {
+  const runDemo = useCallback((scenario: DemoScenario = "paused") => {
     const now = new Date();
-    setView({ kind: "result", analysis: analyze(makeDemoWorkouts(now), DEMO_TEMPLATES, now), demo: true });
-    if (!location.search.includes("demo=1")) history.replaceState(null, "", "/?demo=1");
+    setView({ kind: "result", analysis: analyze(makeDemoWorkouts(now, scenario), DEMO_TEMPLATES, now), demo: scenario });
+    history.replaceState(null, "", scenario === "comeback" ? "/?demo=comeback" : "/?demo=1");
+    window.scrollTo(0, 0);
   }, []);
 
   const runReal = useCallback(async (username: string | null) => {
@@ -58,7 +59,7 @@ export default function Home() {
           const msg = JSON.parse(buf.slice(0, nl));
           buf = buf.slice(nl + 1);
           if (msg.type === "progress") setView({ kind: "loading", loaded: msg.loaded, total: msg.total });
-          else if (msg.type === "result") setView({ kind: "result", analysis: msg.analysis, demo: false, username });
+          else if (msg.type === "result") setView({ kind: "result", analysis: msg.analysis, demo: null, username });
           else if (msg.type === "error") {
             if (msg.code === "reconnect") {
               await fetch("/api/auth/logout", { method: "POST" });
@@ -80,7 +81,8 @@ export default function Home() {
       setOauthError(OAUTH_ERRORS[err] ?? OAUTH_ERRORS.oauth_error);
       history.replaceState(null, "", "/");
     }
-    if (params.get("demo") === "1") return runDemo();
+    const demo = params.get("demo");
+    if (demo) return runDemo(demo === "comeback" ? "comeback" : "paused");
     try {
       const s = await (await fetch("/api/status", { cache: "no-store" })).json();
       if (s.connected) return runReal(s.username);
@@ -122,7 +124,7 @@ export default function Home() {
           <p className="lead">Comeback learns from your past breaks in Hevy and tells you which weights to restart with, and how long until you're back.</p>
           {view.kind === "reconnect" && <p className="error" role="alert">Your Hevy session expired. Please reconnect your account.</p>}
           <a className="btn btn-primary" href="/api/auth/login">Connect with Hevy</a>
-          <button className="btn btn-ghost" onClick={runDemo}>Try the demo, no account needed</button>
+          <button className="btn btn-ghost" onClick={() => runDemo()}>Try the demo, no account needed</button>
           <ol className="steps">
             <li>Connect your Hevy account (read-only).</li>
             <li>We look at your workouts and find your past breaks.</li>
@@ -150,10 +152,17 @@ export default function Home() {
       {view.kind === "result" && (
         <>
           {view.demo ? (
-            <p className="banner demo" role="note">
-              <strong>Demo data.</strong> A made-up lifter with 18 months of logs and 3 past breaks, now 14 days off.{" "}
-              <a href="/api/auth/login">Use my Hevy data</a>
-            </p>
+            <div className="banner demo" role="note">
+              <p>
+                <strong>Demo data.</strong> A made-up lifter with 18 months of logs and 3 past breaks,{" "}
+                {view.demo === "comeback" ? "back in the gym after a 14-day holiday break." : "now 14 days off for the holidays."}{" "}
+                <a href="/api/auth/login">Use my Hevy data</a>
+              </p>
+              <div className="tabs" role="group" aria-label="Demo scenario">
+                <button aria-pressed={view.demo === "paused"} onClick={() => runDemo("paused")}>Still on a break</button>
+                <button aria-pressed={view.demo === "comeback"} onClick={() => runDemo("comeback")}>Just came back</button>
+              </div>
+            </div>
           ) : (
             <p className="muted small">
               {view.analysis.workoutsAnalyzed} workouts analyzed{view.username ? ` for ${view.username}` : ""}.

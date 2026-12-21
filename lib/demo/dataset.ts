@@ -28,13 +28,19 @@ const LIFTS: Record<string, Lift> = {
 };
 
 // Pauses : début (jours depuis le début de l'historique), durée, perte au retour.
-const BREAKS = [
-  { at: 120, days: 10, loss: 0.03 },
-  { at: 300, days: 16, loss: 0.06 },
-  { at: 430, days: 35, loss: 0.12 },
+const PAST_BREAKS = [
+  { at: 120, days: 10, loss: 0.015 },
+  { at: 300, days: 16, loss: 0.03 },
+  { at: 430, days: 35, loss: 0.065 },
 ];
 const TOTAL_DAYS = 548; // ~18 mois
 const CURRENT_BREAK = 14;
+
+/**
+ * "paused"   : 14 jours sans séance aujourd'hui (pause des fêtes en cours).
+ * "comeback" : la même pause de 14 jours est finie, reprise depuis 6 jours.
+ */
+export type DemoScenario = "paused" | "comeback";
 
 function prng(seed: number) {
   return () => {
@@ -43,18 +49,23 @@ function prng(seed: number) {
   };
 }
 
-export function makeDemoWorkouts(now: Date = new Date()): HevyWorkout[] {
+export function makeDemoWorkouts(now: Date = new Date(), scenario: DemoScenario = "paused"): HevyWorkout[] {
   const rand = prng(42);
   const today = Math.floor(now.getTime() / DAY) * DAY;
-  const lastDay = today - CURRENT_BREAK * DAY;
-  const firstDay = lastDay - TOTAL_DAYS * DAY;
+  const BREAKS = scenario === "comeback"
+    ? [...PAST_BREAKS, { at: TOTAL_DAYS, days: CURRENT_BREAK, loss: 0.03 }]
+    : PAST_BREAKS;
+  // Fin d'historique : il y a 14 jours (pause) ou hier (reprise de 6 jours : J0, J2, J4, J5).
+  const end = scenario === "comeback" ? TOTAL_DAYS + CURRENT_BREAK + 5 : TOTAL_DAYS;
+  const lastDay = scenario === "comeback" ? today - DAY : today - CURRENT_BREAK * DAY;
+  const firstDay = lastDay - end * DAY;
 
   // Jours d'entraînement : +2, +2, +3 jours. Chaque pause commence pile à `at`
   // et la séance suivante tombe pile à `at + days`.
   const days: number[] = [];
   const pattern = [2, 2, 3];
   let d = 0, k = 0;
-  while (d < TOTAL_DAYS) {
+  while (d < end) {
     days.push(d);
     const br = BREAKS.find((b) => d === b.at);
     if (br) { d = br.at + br.days; continue; }
@@ -63,7 +74,7 @@ export function makeDemoWorkouts(now: Date = new Date()): HevyWorkout[] {
     if (upcoming) next = upcoming.at;
     d = next;
   }
-  days.push(TOTAL_DAYS);
+  if (days[days.length - 1] !== end) days.push(end);
 
   // Désentraînement : perte au retour, résorbée linéairement en ~la moitié de la durée de pause.
   const detraining = (d: number) => {
@@ -82,7 +93,7 @@ export function makeDemoWorkouts(now: Date = new Date()): HevyWorkout[] {
     const start = new Date(firstDay + d * DAY + 18 * 3600_000 + Math.floor(rand() * 3600_000));
     const exercises = liftKeys.map((key, idx) => {
       const lift = LIFTS[key];
-      const progress = d / TOTAL_DAYS;
+      const progress = Math.min(d, TOTAL_DAYS) / TOTAL_DAYS;
       const level = lift.start + (lift.end - lift.start) * progress;
       const e1rm = level * (1 - detraining(d)) * (1 + (rand() - 0.5) * 0.02);
       const reps = lift.reps[i % lift.reps.length];

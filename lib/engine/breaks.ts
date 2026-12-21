@@ -32,7 +32,13 @@ export type BreakPoint = {
   recovery: RecoveryStatus;
   recoveryDays?: number;
   recoverySessions?: number;
+  /** Meilleur e1RM depuis le retour / référence (suivi d'une reprise en cours). */
+  bestSincePct: number;
+  sessionsSinceReturn: number;
 };
+
+/** Pourquoi une pause n'a pas servi au modèle (transparence). */
+export type ExclusionReason = "no_regular_lifts" | "lifts_not_resumed" | null;
 
 export type BreakSummary = {
   startDay: number;
@@ -41,6 +47,7 @@ export type BreakSummary = {
   points: BreakPoint[];
   loss: number | null; // médiane des pertes des exercices retenus
   recoveryDays: number | null; // médiane des exercices revenus
+  excluded: ExclusionReason;
 };
 
 /** Pauses terminées (entre deux sessions). */
@@ -73,7 +80,9 @@ export function analyzeBreak(sessions: Session[], br: Break, opts = DEFAULT_OPTI
   }
 
   const points: BreakPoint[] = [];
+  let regular = 0;
   for (const [id, preValues] of candidates) {
+    if (preValues.length >= opts.minPreSessions) regular++;
     if (preValues.length < opts.minPreSessions) continue;
     const firstBack = post.find((s) => s.exercises.has(id));
     if (!firstBack) continue; // exercice abandonné après la pause
@@ -86,7 +95,15 @@ export function analyzeBreak(sessions: Session[], br: Break, opts = DEFAULT_OPTI
       returnE1rm: ret.e1rm,
       loss: 1 - ret.e1rm / ref,
       recovery: "unknown",
+      bestSincePct: 0,
+      sessionsSinceReturn: 0,
     };
+    let best = 0;
+    for (const s of after) {
+      const ex = s.exercises.get(id);
+      if (ex) { best = Math.max(best, ex.e1rm); point.sessionsSinceReturn++; }
+    }
+    point.bestSincePct = best / ref;
     const limit = br.endDay + opts.recoveryWindowDays * DAY;
     let count = 0;
     for (const s of after) {
@@ -112,5 +129,6 @@ export function analyzeBreak(sessions: Session[], br: Break, opts = DEFAULT_OPTI
     points,
     loss: points.length ? median(points.map((p) => p.loss)) : null,
     recoveryDays: recovered.length ? median(recovered) : null,
+    excluded: points.length ? null : regular === 0 ? "no_regular_lifts" : "lifts_not_resumed",
   };
 }

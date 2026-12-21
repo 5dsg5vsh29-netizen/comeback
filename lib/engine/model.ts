@@ -16,6 +16,8 @@ export type LossModel = {
   recoveryRatios: number[]; // jours de retour / jours de pause, pauses revenues
 };
 
+export const personalWeight = (n: number) => n / (n + PRIOR_WEIGHT);
+
 export type Prediction = {
   days: number;
   loss: number;
@@ -29,6 +31,7 @@ export type Prediction = {
 };
 
 const MAX_LOSS = 0.5;
+const PRIOR_WEIGHT = 2;
 
 /**
  * Estimation générique : règle prudente de coach, pas une mesure.
@@ -97,6 +100,14 @@ export function predict(model: LossModel, days: number): Prediction {
     high = Math.max(...model.losses, loss + 0.02);
   }
 
+  // Rétrécissement vers la règle générique : avec peu de pauses, tes données pèsent moins.
+  // Poids = n / (n + 2) : 1 pause → 33 %, 3 pauses → 60 %, 8 pauses → 80 %.
+  const w = model.breaksUsed / (model.breaksUsed + PRIOR_WEIGHT);
+  const g0 = genericLoss(days);
+  loss = w * loss + (1 - w) * g0;
+  low = w * low + (1 - w) * g0 * 0.5;
+  high = w * high + (1 - w) * g0 * 1.5;
+
   // Au-delà de 1,5 × la plus longue pause observée, on ne fait pas confiance à l'extrapolation :
   // on garde la plus prudente des deux estimations.
   const maxDays = model.maxDays ?? 0;
@@ -129,4 +140,24 @@ export function predict(model: LossModel, days: number): Prediction {
   if (loss < 0.01) recoveryDays = recoveryLow = recoveryHigh = 0;
 
   return { days, loss, low, high, recoveryDays, recoveryLow, recoveryHigh, source: model.kind, extrapolated };
+}
+
+export type Backtest = { n: number; mae: number; genericMae: number };
+
+/**
+ * Validation « leave-one-out » sur les pauses passées de l'utilisateur :
+ * chaque pause est prédite par un modèle construit sans elle.
+ * Renvoie l'erreur moyenne (en points de %) du modèle personnel et de la règle générique.
+ */
+export function backtest(breaks: BreakSummary[]): Backtest | null {
+  const usable = breaks.filter((b) => b.loss !== null);
+  if (usable.length < 3) return null;
+  let err = 0, gErr = 0;
+  for (let i = 0; i < usable.length; i++) {
+    const others = usable.filter((_, j) => j !== i);
+    const actual = Math.max(0, usable[i].loss!);
+    err += Math.abs(predict(buildModel(others), usable[i].days).loss - actual);
+    gErr += Math.abs(genericLoss(usable[i].days) - actual);
+  }
+  return { n: usable.length, mae: err / usable.length, genericMae: gErr / usable.length };
 }
